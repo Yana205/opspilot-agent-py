@@ -95,22 +95,32 @@ jobs:
             -d '{"scenario_id": "deploy-5xx", "auto_approve": true}'
           docker rm -f opspilot
 
-      - name: Trivy scan (fails on fixable HIGH or CRITICAL findings)
-        # This action publishes no moving major tag, so it is pinned to an exact release.
+      # Two passes over the same image. The first writes a full report for the Security tab
+      # and never fails. The second prints a readable table in the job log and is the gate.
+      # This action publishes no moving major tag, so it is pinned to an exact release.
+      - name: Trivy report (SARIF, does not gate)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:ci
           format: sarif
           output: trivy.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+          trivyignores: .trivyignore.yaml
 
       - name: Upload the scan report
         if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy.sarif
+
+      - name: Trivy gate (fails on fixable HIGH or CRITICAL findings)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:ci
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore.yaml
 
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -25,6 +25,10 @@ FROM python:3.12-slim AS runtime
 # A numeric, non-root user. Kubernetes can only enforce runAsNonRoot on a numeric uid.
 RUN groupadd --gid 1001 app && useradd --uid 1001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
+# The app runs from the virtual environment built above and never installs anything at run time,
+# so the base image's own pip is removed: fewer packages to patch and to scan.
+RUN python -m pip uninstall --yes pip
+
 COPY --from=build --chown=app:app /app/.venv /app/.venv
 
 ENV PATH="/app/.venv/bin:$PATH" \

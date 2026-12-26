@@ -1,0 +1,14 @@
+# Findings the Trivy gate in CI is allowed to skip. Keep every entry narrow:
+# one rule id, the exact paths it applies to, and the reason.
+
+secrets:
+  # False positive. The Anthropic SDK documents an API parameter in its
+  # docstrings with the literal example {"type": "service_account"}. Trivy's
+  # "Google (GCP) Service-account" secret rule matches that text. It is
+  # documentation inside a third party package, not a credential. The rule
+  # stays active for every other path in the image, including our own code.
+  - id: gcp-service-account
+    paths:
+      - "app/.venv/lib/python3.12/site-packages/anthropic/**"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/**"
+    statement: Docstring example in the anthropic package, not a credential

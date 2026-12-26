@@ -298,9 +298,10 @@ The practical lesson: the graph shape, prompts and guardrails ported one to one.
 
 ## Container and CI
 
-- `Dockerfile`: multi-stage build with uv, `python:3.12-slim` runtime, numeric non-root user, health check on `/healthz`, port 8000. Docker is not installed on the machine this was written on, so the image is built and smoke tested by CI, not locally.
-- `.github/workflows/ci.yml`: ruff, mypy, pytest and the scripted eval (must pass every scenario), then image build, container smoke test, Trivy scan and, on `main`, push to `ghcr.io/yana205/opspilot-agent-py`. Actions are pinned to major versions and the default token permission is read only.
-- `deploy/values-py.yaml`: a values overlay for the Helm chart in [opspilot-platform](https://github.com/Yana205/opspilot-platform) (port 8000, probe paths without the `/api` prefix).
+- `Dockerfile`: multi-stage build with uv, `python:3.12-slim` runtime without pip, numeric non-root user, health check on `/healthz`, port 8000. The image is built, smoke tested and scanned by CI.
+- Image: `docker run -p 8000:8000 ghcr.io/yana205/opspilot-agent-py:latest` (scripted model by default, no key needed).
+- `.github/workflows/ci.yml`: ruff, mypy, pytest and the scripted eval (must pass every scenario), then image build, container smoke test, Trivy scan (a full report for the Security tab, then a gate on fixable HIGH and CRITICAL findings, with one documented exception in `.trivyignore.yaml`) and, on `main`, push to `ghcr.io/yana205/opspilot-agent-py`. Actions are pinned to major versions and the default token permission is read only.
+- `deploy/values-py.yaml`: a values overlay for the [Helm chart](https://github.com/Yana205/opspilot-platform/tree/main/charts/opspilot) in [opspilot-platform](https://github.com/Yana205/opspilot-platform), the Kubernetes, Terraform and GitOps side of the project (port 8000, probe paths without the `/api` prefix).
 
 ## Limitations and next steps
 
