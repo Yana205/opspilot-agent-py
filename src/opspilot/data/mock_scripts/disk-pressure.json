@@ -1,0 +1,244 @@
+{
+  "triage": {
+    "severity": "SEV2",
+    "category": "capacity",
+    "affected_service": "node-7",
+    "blast_radius": "One node in pool general-b. Pods on it are being evicted; every workload with a pod on node-7 is at risk.",
+    "customer_impact": "Limited so far: evicted pods reschedule elsewhere. Risk grows if the node fills completely.",
+    "signals": [
+      "disk usage 93%",
+      "DiskPressure condition true",
+      "kubelet evictions started"
+    ],
+    "initial_questions": [
+      "What is writing to the disk?",
+      "When did growth start?",
+      "Which pods use the most ephemeral storage?"
+    ]
+  },
+  "supervisor": [
+    {
+      "next": "investigate",
+      "investigators": [
+        "metrics",
+        "logs"
+      ],
+      "focus": "Find when disk growth started and which workload on node-7 is writing. Check per pod ephemeral storage and recent changes.",
+      "hypothesis": "Unknown. Candidates: runaway logs, emptyDir growth, image cache.",
+      "confidence": 0.2,
+      "reasoning": "Disk pressure is a symptom. The writer has to be identified before any cleanup, or the disk just fills again."
+    },
+    {
+      "next": "remediate",
+      "investigators": [],
+      "focus": "Find the disk pressure runbook. Plan to stop the writer and reclaim space.",
+      "hypothesis": "DEBUG logging enabled on payments-gateway by cfg-8841 at 20:02 is filling node-7 with container logs.",
+      "confidence": 0.94,
+      "reasoning": "Write rate, log volume, the config push and per pod storage all point at payments-gateway debug logs."
+    }
+  ],
+  "metrics_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "node-7",
+              "metric": "disk_used_pct",
+              "window_minutes": 120
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "node-7",
+              "metric": "disk_write_mb_per_min",
+              "window_minutes": 120
+            }
+          }
+        ],
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "payments-gateway",
+              "metric": "log_volume_mb_per_min",
+              "window_minutes": 120
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "search-indexer",
+              "metric": "log_volume_mb_per_min",
+              "window_minutes": 120
+            }
+          },
+          {
+            "tool": "list_recent_changes",
+            "args": {
+              "since_minutes": 360
+            }
+          }
+        ]
+      ],
+      "summary": "Disk usage on node-7 was flat near 61% and then grew steadily to about 93% [M1]. The disk write rate stepped from about 42 to about 610 MB per minute at 20:03 [M2]. payments-gateway log volume stepped from 3 to about 560 MB per minute at the same minute, which accounts for almost all of the extra writes [M3]; search-indexer log volume is flat [M4]. One minute before the step, config push cfg-8841 enabled DEBUG logging on payments-gateway, described as temporary [M5]."
+    }
+  ],
+  "logs_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "get_k8s_state",
+            "args": {
+              "target": "node-7"
+            }
+          },
+          {
+            "tool": "get_k8s_events",
+            "args": {
+              "target": "node-7"
+            }
+          }
+        ],
+        [
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "payments-gateway",
+              "level": "DEBUG",
+              "limit": 6
+            }
+          },
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "payments-gateway",
+              "query": "log level",
+              "limit": 5
+            }
+          }
+        ]
+      ],
+      "summary": "node-7 has DiskPressure=True. The two payments-gateway pods on it hold 21.3 and 16.9 GiB of container logs; every other pod is under 2 GiB [L1]. The kubelet has evicted three pods for ephemeral storage [L2]. payments-gateway is writing a continuous stream of DEBUG http.trace full body dumps [L3], which began when its log level was changed from INFO to DEBUG by config push cfg-8841 at 20:02 [L4]."
+    }
+  ],
+  "runbook": {
+    "runbook_id": "node-disk-pressure",
+    "matches": true,
+    "why": "The node has DiskPressure caused by container logs from one workload.",
+    "steps": [
+      "Identify the top ephemeral storage consumers on the node.",
+      "Stop the writer first: revert the log level on the offending workload.",
+      "Reclaim space by pruning rotated container logs on the node.",
+      "Confirm DiskPressure clears and evictions stop."
+    ],
+    "cautions": [
+      "Pruning without stopping the writer only buys minutes.",
+      "Do not drain the node while evictions are in progress unless disk is above 97%."
+    ]
+  },
+  "plan": {
+    "summary": "Set payments-gateway back to INFO logging, then prune container logs on node-7.",
+    "actions": [
+      {
+        "action": "set_log_level",
+        "target": "payments-gateway",
+        "log_level": "info",
+        "reason": "Stops the 560 MB per minute of debug body dumps at the source."
+      },
+      {
+        "action": "prune_logs",
+        "target": "node-7",
+        "reason": "Reclaims the roughly 38 GiB of payments-gateway container logs so DiskPressure clears."
+      }
+    ],
+    "risk": "low",
+    "expected_effect": "Write rate returns to about 40 MB per minute and disk usage drops to roughly 50%; DiskPressure clears.",
+    "rollback_plan": "Debug logging can be re-enabled with a size cap if the PSP timeout investigation still needs it. Pruned logs are not recoverable from the node, but they are shipped to central logging.",
+    "evidence_ids": [
+      "M2",
+      "M3",
+      "M5",
+      "L1",
+      "L4"
+    ]
+  },
+  "reports": [
+    {
+      "title": "node-7 DiskPressure: debug logging left on for payments-gateway",
+      "summary": "A temporary DEBUG log level on payments-gateway was never reverted and filled node-7 with container logs, causing evictions. Reverting the log level and pruning logs cleared the condition.",
+      "severity": "SEV2",
+      "root_cause": {
+        "statement": "Config push cfg-8841 enabled DEBUG logging on payments-gateway and was not reverted. The resulting request body dumps wrote about 560 MB per minute of container logs, filling the ephemeral storage of node-7 until the kubelet evicted pods.",
+        "evidence_ids": [
+          "M3",
+          "M5",
+          "L1",
+          "L3",
+          "L4"
+        ]
+      },
+      "timeline": [
+        {
+          "time": "20:02",
+          "event": "cfg-8841 switches payments-gateway to DEBUG logging, marked temporary.",
+          "evidence_ids": [
+            "M5",
+            "L4"
+          ]
+        },
+        {
+          "time": "20:03",
+          "event": "payments-gateway log volume and node-7 disk write rate step up by more than 10x.",
+          "evidence_ids": [
+            "M2",
+            "M3"
+          ]
+        },
+        {
+          "time": "21:03",
+          "event": "node-7 reports DiskPressure.",
+          "evidence_ids": [
+            "L2"
+          ]
+        },
+        {
+          "time": "21:06",
+          "event": "Kubelet starts evicting pods for ephemeral storage.",
+          "evidence_ids": [
+            "L2"
+          ]
+        },
+        {
+          "time": "21:15",
+          "event": "Alert fires at 93% disk. Log level revert and log prune approved and executed.",
+          "evidence_ids": [
+            "M1",
+            "X1",
+            "X2"
+          ]
+        },
+        {
+          "time": "21:27",
+          "event": "Disk usage under 80% and log volume back to normal.",
+          "evidence_ids": [
+            "V1"
+          ]
+        }
+      ],
+      "actions_taken": [
+        "Set payments-gateway log level back to INFO after human approval.",
+        "Pruned container logs on node-7 after human approval."
+      ],
+      "resolution_status": "resolved",
+      "follow_ups": [
+        "Make temporary debug logging expire automatically.",
+        "Set a container log size limit and rotation on the node pool.",
+        "Alert on per workload log volume, not only on node disk usage."
+      ]
+    }
+  ]
+}

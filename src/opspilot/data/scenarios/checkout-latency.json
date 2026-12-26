@@ -1,0 +1,554 @@
+{
+  "id": "checkout-latency",
+  "title": "p99 latency spike on checkout-api",
+  "blurb": "Checkout is slow and timing out. Is it the deploy, the database, or something else?",
+  "category": "Latency",
+  "fired_at": "2026-03-14T10:42:00Z",
+  "alert": {
+    "id": "ALR-20418",
+    "title": "p99 latency above SLO on checkout-api",
+    "service": "checkout-api",
+    "namespace": "shop",
+    "environment": "prod (synthetic)",
+    "source": "synthetic monitor",
+    "condition": "p99_latency_ms > 1000 for 10m (current 2580 ms, SLO 500 ms)",
+    "description": "Checkout requests are slow and a share of them time out. The alert has been firing for 10 minutes.",
+    "labels": {
+      "team": "payments",
+      "tier": "1",
+      "region": "eu-west-1"
+    }
+  },
+  "services": [
+    {
+      "name": "checkout-api",
+      "kind": "deployment",
+      "namespace": "shop",
+      "description": "Handles cart checkout. Stateless HTTP service behind the edge load balancer.",
+      "depends_on": [
+        "inventory-db",
+        "payments-gateway"
+      ],
+      "metrics": {
+        "p99_latency_ms": {
+          "unit": "ms",
+          "baseline": 210,
+          "noise": 0.06,
+          "incident": {
+            "start": -38,
+            "ramp": 12,
+            "to": 2600
+          },
+          "recovered_to": 235
+        },
+        "p50_latency_ms": {
+          "unit": "ms",
+          "baseline": 82,
+          "noise": 0.05,
+          "incident": {
+            "start": -38,
+            "ramp": 12,
+            "to": 430
+          },
+          "recovered_to": 88
+        },
+        "request_rate_rps": {
+          "unit": "rps",
+          "baseline": 420,
+          "noise": 0.04,
+          "incident": {
+            "start": -45,
+            "ramp": 9,
+            "to": 985
+          },
+          "never_recovers": true
+        },
+        "error_rate_pct": {
+          "unit": "%",
+          "baseline": 0.2,
+          "noise": 0.2,
+          "incident": {
+            "start": -34,
+            "ramp": 10,
+            "to": 1.9
+          }
+        },
+        "cpu_utilization_pct": {
+          "unit": "%",
+          "baseline": 47,
+          "noise": 0.03,
+          "incident": {
+            "start": -44,
+            "ramp": 9,
+            "to": 97
+          },
+          "recovered_to": 55
+        },
+        "replicas": {
+          "unit": "pods",
+          "baseline": 4,
+          "noise": 0,
+          "integer": true,
+          "recovered_to_dynamic": true
+        }
+      }
+    },
+    {
+      "name": "inventory-db",
+      "kind": "database",
+      "namespace": "shop",
+      "description": "PostgreSQL primary used by checkout-api for stock reservations.",
+      "depends_on": [],
+      "metrics": {
+        "query_latency_ms": {
+          "unit": "ms",
+          "baseline": 12,
+          "noise": 0.08
+        },
+        "connections_active": {
+          "unit": "connections",
+          "baseline": 58,
+          "noise": 0.05,
+          "incident": {
+            "start": -45,
+            "ramp": 9,
+            "to": 86
+          },
+          "integer": true,
+          "never_recovers": true
+        },
+        "cpu_utilization_pct": {
+          "unit": "%",
+          "baseline": 29,
+          "noise": 0.05,
+          "incident": {
+            "start": -45,
+            "ramp": 9,
+            "to": 41
+          },
+          "never_recovers": true
+        }
+      }
+    },
+    {
+      "name": "payments-gateway",
+      "kind": "deployment",
+      "namespace": "shop",
+      "description": "Talks to the payment service provider. Called by checkout-api.",
+      "depends_on": [],
+      "metrics": {
+        "p99_latency_ms": {
+          "unit": "ms",
+          "baseline": 340,
+          "noise": 0.05
+        },
+        "error_rate_pct": {
+          "unit": "%",
+          "baseline": 0.1,
+          "noise": 0.2
+        }
+      }
+    }
+  ],
+  "logs": [
+    {
+      "t": -91.08,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 198ms"
+    },
+    {
+      "t": -83.7,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 224ms"
+    },
+    {
+      "t": -74.14,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "GET /checkout/summary 200 in 61ms"
+    },
+    {
+      "t": -68.88,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 198ms"
+    },
+    {
+      "t": -60.02,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 224ms"
+    },
+    {
+      "t": -52.91,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "GET /checkout/summary 200 in 61ms"
+    },
+    {
+      "t": -48.67,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 198ms"
+    },
+    {
+      "t": -40.19,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 224ms"
+    },
+    {
+      "t": -32.83,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "GET /checkout/summary 200 in 61ms"
+    },
+    {
+      "t": -26.92,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 198ms"
+    },
+    {
+      "t": -18.23,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 224ms"
+    },
+    {
+      "t": -12.81,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "GET /checkout/summary 200 in 61ms"
+    },
+    {
+      "t": -5.58,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 198ms"
+    },
+    {
+      "t": -35.21,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 212 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -33.47,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 187 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -29.99,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "event loop lag 840ms, shedding low priority work"
+    },
+    {
+      "t": -27.9,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 212 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -24.16,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 187 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -20.76,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "event loop lag 840ms, shedding low priority work"
+    },
+    {
+      "t": -17.77,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 212 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -15.31,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 187 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -12.82,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "event loop lag 840ms, shedding low priority work"
+    },
+    {
+      "t": -9.89,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 212 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -6.41,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 187 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -3.54,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "event loop lag 840ms, shedding low priority work"
+    },
+    {
+      "t": 0.48,
+      "service": "checkout-api",
+      "level": "WARN",
+      "message": "request queue saturated: 212 pending, worker pool 32/32 busy"
+    },
+    {
+      "t": -33.33,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -30.26,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -28.7,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -24.76,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -23.34,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -19.95,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -18.29,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -15.75,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -12.39,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -10.48,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -8.02,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -5.3,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -2.77,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout"
+    },
+    {
+      "t": -0.01,
+      "service": "checkout-api",
+      "level": "ERROR",
+      "message": "request timed out after 3000ms while queued: POST /checkout (client aborted)"
+    },
+    {
+      "t": -371,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "started checkout-api v5.12.3"
+    },
+    {
+      "t": -90.85,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "checkpoint complete: wrote 412 buffers"
+    },
+    {
+      "t": -70.84,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "autovacuum: table reservations, 0 dead tuples removed"
+    },
+    {
+      "t": -59.42,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "checkpoint complete: wrote 412 buffers"
+    },
+    {
+      "t": -44.54,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "autovacuum: table reservations, 0 dead tuples removed"
+    },
+    {
+      "t": -31,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "checkpoint complete: wrote 412 buffers"
+    },
+    {
+      "t": -19.26,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "autovacuum: table reservations, 0 dead tuples removed"
+    },
+    {
+      "t": -0.7,
+      "service": "inventory-db",
+      "level": "INFO",
+      "message": "checkpoint complete: wrote 412 buffers"
+    },
+    {
+      "t": 3.02,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 205ms",
+      "after_fix": true
+    },
+    {
+      "t": 6.3,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "request queue drained: 0 pending",
+      "after_fix": true
+    },
+    {
+      "t": 9.79,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "POST /checkout 200 in 205ms",
+      "after_fix": true
+    },
+    {
+      "t": 12.05,
+      "service": "checkout-api",
+      "level": "INFO",
+      "message": "request queue drained: 0 pending",
+      "after_fix": true
+    }
+  ],
+  "changes": [
+    {
+      "t": -12960,
+      "service": "checkout-api",
+      "kind": "config",
+      "description": "HPA maxReplicas lowered from 12 to 4 (quarterly cost cap)",
+      "author": "platform-bot"
+    },
+    {
+      "t": -371,
+      "service": "checkout-api",
+      "kind": "deploy",
+      "version": "v5.12.3",
+      "previous_version": "v5.12.2",
+      "description": "Update checkout page copy strings",
+      "author": "ci"
+    },
+    {
+      "t": -46,
+      "service": "marketing-site",
+      "kind": "deploy",
+      "version": "v88",
+      "previous_version": "v87",
+      "description": "Launch spring sale campaign banner and email blast",
+      "author": "ci"
+    }
+  ],
+  "events": [
+    {
+      "t": -40,
+      "target": "checkout-api",
+      "type": "Normal",
+      "reason": "SuccessfulRescale",
+      "message": "HorizontalPodAutoscaler checkout-api: New size: 4; reason: cpu resource utilization above target"
+    },
+    {
+      "t": -37,
+      "target": "checkout-api",
+      "type": "Warning",
+      "reason": "ScalingLimited",
+      "message": "HorizontalPodAutoscaler checkout-api: desired replica count 9 is more than the maximum replica count 4"
+    },
+    {
+      "t": -20,
+      "target": "checkout-api",
+      "type": "Warning",
+      "reason": "ScalingLimited",
+      "message": "HorizontalPodAutoscaler checkout-api: desired replica count 9 is more than the maximum replica count 4"
+    },
+    {
+      "t": 2,
+      "target": "checkout-api",
+      "type": "Normal",
+      "reason": "SuccessfulRescale",
+      "message": "Scaled up deployment checkout-api: new pods are Ready",
+      "after_fix": true
+    }
+  ],
+  "health": [
+    {
+      "service": "checkout-api",
+      "metric": "p99_latency_ms",
+      "op": "<",
+      "threshold": 500,
+      "label": "p99 latency under the 500 ms SLO"
+    },
+    {
+      "service": "checkout-api",
+      "metric": "cpu_utilization_pct",
+      "op": "<",
+      "threshold": 80,
+      "label": "CPU utilization under 80%"
+    }
+  ],
+  "fixes": [
+    [
+      {
+        "action": "scale_workload",
+        "target": "checkout-api",
+        "replicas": 8
+      }
+    ]
+  ]
+}

@@ -1,0 +1,240 @@
+{
+  "triage": {
+    "severity": "SEV2",
+    "category": "latency",
+    "affected_service": "checkout-api",
+    "blast_radius": "All checkout traffic. Revenue path, tier 1 service.",
+    "customer_impact": "Customers see slow checkouts and a share of requests time out.",
+    "signals": [
+      "p99 latency 2580 ms against a 500 ms SLO",
+      "alert firing for 10 minutes",
+      "timeouts reported on POST /checkout"
+    ],
+    "initial_questions": [
+      "Did traffic change?",
+      "Was there a recent deploy?",
+      "Is a dependency such as inventory-db slow?"
+    ]
+  },
+  "supervisor": [
+    {
+      "next": "investigate",
+      "investigators": [
+        "metrics",
+        "logs"
+      ],
+      "focus": "Compare latency against traffic, CPU and dependency latency. Check pod and autoscaler state for checkout-api.",
+      "hypothesis": "Unknown. Candidates: bad deploy, slow dependency, or capacity.",
+      "confidence": 0.2,
+      "reasoning": "A latency alert alone does not say whether this is code, a dependency or capacity, so both investigators run in parallel."
+    },
+    {
+      "next": "remediate",
+      "investigators": [],
+      "focus": "Find the capacity runbook and plan a scale up.",
+      "hypothesis": "Traffic more than doubled after the campaign launch and the HPA is capped at 4 replicas, so checkout-api is CPU saturated.",
+      "confidence": 0.9,
+      "reasoning": "Metrics and cluster state agree, the database is healthy and the only deploy does not line up with onset. No further investigation is needed."
+    }
+  ],
+  "metrics_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "checkout-api",
+              "metric": "p99_latency_ms",
+              "window_minutes": 60
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "checkout-api",
+              "metric": "request_rate_rps",
+              "window_minutes": 60
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "checkout-api",
+              "metric": "cpu_utilization_pct",
+              "window_minutes": 60
+            }
+          }
+        ],
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "inventory-db",
+              "metric": "query_latency_ms",
+              "window_minutes": 60
+            }
+          },
+          {
+            "tool": "list_recent_changes",
+            "args": {
+              "since_minutes": 1440
+            }
+          }
+        ]
+      ],
+      "summary": "p99 latency on checkout-api climbed from about 210 ms to about 2600 ms, starting near 10:04 [M1]. Request rate started rising a few minutes earlier, around 09:57, and more than doubled from roughly 420 to 980 rps [M2]. CPU utilization followed traffic and is pinned near 97% [M3]. inventory-db query latency stayed flat at about 12 ms, so the database is not the bottleneck [M4]. The checkout-api deploy (v5.12.3) happened six hours before onset and does not line up; the change that does line up is the marketing-site campaign launch at 09:56 [M5]. Hypothesis: a traffic surge is saturating a fleet that is not scaling out."
+    }
+  ],
+  "logs_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "checkout-api",
+              "level": "ERROR",
+              "limit": 10
+            }
+          },
+          {
+            "tool": "get_k8s_state",
+            "args": {
+              "target": "checkout-api"
+            }
+          }
+        ],
+        [
+          {
+            "tool": "get_k8s_events",
+            "args": {
+              "target": "checkout-api"
+            }
+          },
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "checkout-api",
+              "query": "queue",
+              "limit": 8
+            }
+          }
+        ]
+      ],
+      "summary": "Errors on checkout-api are requests timing out after 3000 ms while queued, with no database or dependency errors [L1]. Warnings show the worker pool fully busy and a growing request queue [L4]. All 4 pods are Running with zero restarts and CPU at 97% of limit, so this is saturation, not crashing [L2]. The autoscaler reports ScalingLimited: it wants 9 replicas but maxReplicas is 4 [L2][L3]."
+    }
+  ],
+  "runbook": {
+    "runbook_id": "hpa-capacity-saturation",
+    "matches": true,
+    "why": "The service is CPU saturated under a traffic surge and the HPA reports ScalingLimited at its maximum.",
+    "steps": [
+      "Confirm the HPA is at maxReplicas and desired replicas is higher.",
+      "Check that dependencies have headroom for more replicas.",
+      "Raise the replica ceiling and scale out to at least the desired count.",
+      "Watch p99 latency and CPU for 10 minutes."
+    ],
+    "cautions": [
+      "More replicas means more database connections: check inventory-db headroom first."
+    ]
+  },
+  "plan": {
+    "summary": "Scale checkout-api from 4 to 10 replicas so the fleet can absorb the campaign traffic.",
+    "actions": [
+      {
+        "action": "scale_workload",
+        "target": "checkout-api",
+        "replicas": 10,
+        "reason": "HPA wants 9 replicas but is capped at 4. Ten gives one replica of headroom."
+      }
+    ],
+    "risk": "low",
+    "expected_effect": "CPU per pod drops to roughly 50 to 60% and p99 latency returns under the 500 ms SLO within about 5 minutes.",
+    "rollback_plan": "Scale back to 4 replicas. The change is additive and does not touch code or data.",
+    "evidence_ids": [
+      "M2",
+      "M3",
+      "L2",
+      "L3"
+    ]
+  },
+  "reports": [
+    {
+      "title": "Checkout latency: traffic surge with autoscaler capped at 4 replicas",
+      "summary": "checkout-api p99 latency rose to about 2.6 s because a marketing campaign more than doubled traffic while the HPA could not scale past 4 replicas. Scaling to 10 replicas restored latency.",
+      "severity": "SEV2",
+      "root_cause": {
+        "statement": "Traffic to checkout-api more than doubled after the spring sale campaign launched, and the HPA was capped at maxReplicas 4, so the pods saturated on CPU and requests queued until they timed out.",
+        "evidence_ids": [
+          "M2",
+          "M3",
+          "M5",
+          "L2",
+          "L3"
+        ]
+      },
+      "timeline": [
+        {
+          "time": "09:56",
+          "event": "marketing-site v88 ships the spring sale campaign.",
+          "evidence_ids": [
+            "M5"
+          ]
+        },
+        {
+          "time": "09:57",
+          "event": "Request rate on checkout-api starts rising from about 420 rps toward 980 rps.",
+          "evidence_ids": [
+            "M2"
+          ]
+        },
+        {
+          "time": "10:04",
+          "event": "p99 latency starts climbing; CPU reaches about 97%.",
+          "evidence_ids": [
+            "M1",
+            "M3"
+          ]
+        },
+        {
+          "time": "10:05",
+          "event": "HPA reports ScalingLimited: desired 9 replicas, maximum 4.",
+          "evidence_ids": [
+            "L3"
+          ]
+        },
+        {
+          "time": "10:09",
+          "event": "First queued requests time out after 3000 ms.",
+          "evidence_ids": [
+            "L1"
+          ]
+        },
+        {
+          "time": "10:42",
+          "event": "Alert fires. Scale up to 10 replicas approved and executed.",
+          "evidence_ids": [
+            "X1"
+          ]
+        },
+        {
+          "time": "10:54",
+          "event": "p99 latency and CPU are back within thresholds.",
+          "evidence_ids": [
+            "V1"
+          ]
+        }
+      ],
+      "actions_taken": [
+        "Scaled checkout-api from 4 to 10 replicas after human approval."
+      ],
+      "resolution_status": "resolved",
+      "follow_ups": [
+        "Review the HPA maxReplicas cost cap for tier 1 services.",
+        "Have marketing announce campaign launches so capacity can be pre-scaled.",
+        "Add an alert on the HPA ScalingLimited condition."
+      ]
+    }
+  ]
+}

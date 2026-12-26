@@ -1,0 +1,50 @@
+# Values overlay for running this Python agent core on the sibling Helm chart
+# (repo Yana205/opspilot-platform, chart charts/opspilot). The chart was written
+# for the TypeScript app, so this file only changes what differs.
+#
+#   helm upgrade --install opspilot-py charts/opspilot \
+#     -f charts/opspilot/values.yaml -f path/to/values-py.yaml
+#
+# Not applied to a cluster from this repo: review it against the chart version you use.
+
+image:
+  repository: ghcr.io/yana205/opspilot-agent-py
+  tag: latest
+
+# FastAPI listens on 8000 (the TypeScript app on 3000).
+containerPort: 8000
+
+config:
+  LLM_PROVIDER: mock
+  LOG_LEVEL: INFO
+  # In memory checkpoints live in one pod. With more than one replica a run paused
+  # for approval must be resumed on the pod that started it, so start with one replica
+  # (see "Limitations" in the README for the Postgres checkpointer next step).
+  CHECKPOINTER: sqlite
+  SQLITE_PATH: /tmp/opspilot-checkpoints.sqlite
+  # Keys of the TypeScript app that this image does not read. Empty values are skipped by the chart.
+  NODE_ENV: ""
+  PORT: ""
+  HOSTNAME: ""
+  NEXT_TELEMETRY_DISABLED: ""
+
+replicaCount: 1
+
+# Same probes, without the /api prefix that Next.js route handlers have.
+probes:
+  startup:
+    path: /healthz
+  liveness:
+    path: /healthz
+  readiness:
+    path: /readyz
+
+serviceMonitor:
+  path: /metrics
+
+# The image runs as uid 1001 with a read only root filesystem, like the TypeScript one.
+# Only /tmp needs to be writable (SQLite checkpoints).
+writablePaths:
+  - name: tmp
+    mountPath: /tmp
+    sizeLimit: 64Mi

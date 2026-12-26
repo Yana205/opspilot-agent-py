@@ -1,0 +1,668 @@
+{
+  "id": "disk-pressure",
+  "title": "DiskPressure on node-7",
+  "blurb": "A node is running out of disk and evicting pods. Find what is writing and stop it.",
+  "category": "Capacity",
+  "fired_at": "2026-03-20T21:15:00Z",
+  "alert": {
+    "id": "ALR-20790",
+    "title": "Node node-7 has DiskPressure",
+    "service": "node-7",
+    "namespace": "kube-system",
+    "environment": "prod (synthetic)",
+    "source": "synthetic monitor",
+    "condition": "node_filesystem_used_pct{node=node-7} > 90 for 5m (current 93%) and kube_node_status_condition{condition=DiskPressure} == 1",
+    "description": "node-7 is above 90% disk usage and the kubelet has started evicting pods.",
+    "labels": {
+      "team": "platform",
+      "tier": "1",
+      "node_pool": "general-b"
+    }
+  },
+  "services": [
+    {
+      "name": "node-7",
+      "kind": "node",
+      "namespace": "kube-system",
+      "description": "Worker node in pool general-b. 100 GiB ephemeral storage shared by pod logs and emptyDir volumes.",
+      "depends_on": [],
+      "metrics": {
+        "disk_used_pct": {
+          "unit": "%",
+          "baseline": 61,
+          "noise": 0.004,
+          "incident": {
+            "start": -72,
+            "ramp": 78,
+            "to": 94
+          },
+          "recovered_to": 52,
+          "recovers_when": {
+            "action": "prune_logs",
+            "target": "node-7"
+          }
+        },
+        "disk_write_mb_per_min": {
+          "unit": "MB/min",
+          "baseline": 42,
+          "noise": 0.08,
+          "incident": {
+            "start": -72,
+            "ramp": 3,
+            "to": 610
+          },
+          "recovers_when": {
+            "action": "set_log_level",
+            "target": "payments-gateway",
+            "log_level": "info"
+          }
+        },
+        "pod_evictions_total": {
+          "unit": "evictions",
+          "baseline": 0,
+          "noise": 0,
+          "incident": {
+            "start": -9,
+            "ramp": 9,
+            "to": 3
+          },
+          "integer": true,
+          "recovered_to": 3
+        },
+        "cpu_utilization_pct": {
+          "unit": "%",
+          "baseline": 44,
+          "noise": 0.05
+        }
+      }
+    },
+    {
+      "name": "payments-gateway",
+      "kind": "deployment",
+      "namespace": "shop",
+      "description": "Talks to the payment service provider. Two of its pods run on node-7.",
+      "depends_on": [],
+      "metrics": {
+        "log_volume_mb_per_min": {
+          "unit": "MB/min",
+          "baseline": 3,
+          "noise": 0.1,
+          "incident": {
+            "start": -72,
+            "ramp": 2,
+            "to": 562
+          },
+          "recovers_when": {
+            "action": "set_log_level",
+            "target": "payments-gateway",
+            "log_level": "info"
+          }
+        },
+        "request_rate_rps": {
+          "unit": "rps",
+          "baseline": 180,
+          "noise": 0.05
+        },
+        "error_rate_pct": {
+          "unit": "%",
+          "baseline": 0.2,
+          "noise": 0.2
+        }
+      }
+    },
+    {
+      "name": "search-indexer",
+      "kind": "deployment",
+      "namespace": "discovery",
+      "description": "Batch indexer with a pod on node-7. Writes index segments to an emptyDir volume.",
+      "depends_on": [],
+      "metrics": {
+        "log_volume_mb_per_min": {
+          "unit": "MB/min",
+          "baseline": 8,
+          "noise": 0.1
+        },
+        "emptydir_used_gib": {
+          "unit": "GiB",
+          "baseline": 1.2,
+          "noise": 0.03
+        }
+      }
+    }
+  ],
+  "logs": [
+    {
+      "t": -73,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "log level changed from INFO to DEBUG via config push cfg-8841"
+    },
+    {
+      "t": -71.75,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -70.53,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -68.83,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -67.74,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -66.07,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -64.76,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -63.21,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -61.12,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -60.43,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -58.32,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -57.14,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -55.81,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -53.61,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -52.37,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -50.93,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -49.77,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -47.96,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -46.8,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -45.22,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -43.36,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -41.8,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -40.87,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -38.55,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -37.43,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -35.92,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -34.89,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -32.83,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -31.73,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -30.4,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -28.23,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -27.27,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -25.59,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -24.36,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -22.3,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -21.04,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -19.51,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -17.63,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -16.47,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -14.55,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -13.58,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -12.24,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -10.21,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -9.29,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -7.85,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -5.8,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -4.62,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -3.17,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/capture full request and response body dump (3.8 KB)"
+    },
+    {
+      "t": -1.24,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace GET /psp/status full request and response body dump (2.2 KB)"
+    },
+    {
+      "t": -0.32,
+      "service": "payments-gateway",
+      "level": "DEBUG",
+      "message": "http.trace POST /psp/authorize full request and response body dump (4.1 KB)"
+    },
+    {
+      "t": -123.12,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -111.64,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/capture 200 in 280ms"
+    },
+    {
+      "t": -99.51,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -86.98,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/capture 200 in 280ms"
+    },
+    {
+      "t": -75.49,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -65.67,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/capture 200 in 280ms"
+    },
+    {
+      "t": -53.51,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -45.55,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/capture 200 in 280ms"
+    },
+    {
+      "t": -35.25,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -18.73,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/capture 200 in 280ms"
+    },
+    {
+      "t": -8.7,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "POST /psp/authorize 200 in 312ms"
+    },
+    {
+      "t": -12.89,
+      "service": "node-7",
+      "level": "WARN",
+      "message": "kubelet: eviction manager: attempting to reclaim ephemeral-storage"
+    },
+    {
+      "t": -10,
+      "service": "node-7",
+      "level": "WARN",
+      "message": "kubelet: image garbage collection failed to free sufficient space"
+    },
+    {
+      "t": -4.87,
+      "service": "node-7",
+      "level": "WARN",
+      "message": "kubelet: container log directory /var/log/pods/shop_payments-gateway-* is 38 GiB"
+    },
+    {
+      "t": -2.21,
+      "service": "node-7",
+      "level": "WARN",
+      "message": "kubelet: eviction manager: attempting to reclaim ephemeral-storage"
+    },
+    {
+      "t": -177.96,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": -147.41,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": -123.08,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": -85.86,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": -68.62,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": -24.04,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": 5.69,
+      "service": "search-indexer",
+      "level": "INFO",
+      "message": "segment merge finished, 1.2 GiB on disk"
+    },
+    {
+      "t": 1,
+      "service": "payments-gateway",
+      "level": "INFO",
+      "message": "log level changed from DEBUG to INFO",
+      "after_fix": true
+    },
+    {
+      "t": 2,
+      "service": "node-7",
+      "level": "INFO",
+      "message": "kubelet: reclaimed 41 GiB from container logs, DiskPressure condition cleared",
+      "after_fix": true
+    }
+  ],
+  "changes": [
+    {
+      "t": -180,
+      "service": "search-indexer",
+      "kind": "deploy",
+      "version": "v0.9.1",
+      "previous_version": "v0.9.0",
+      "description": "Tune segment merge policy",
+      "author": "ci"
+    },
+    {
+      "t": -73,
+      "service": "payments-gateway",
+      "kind": "config",
+      "version": "cfg-8841",
+      "previous_version": "cfg-8830",
+      "description": "Enable DEBUG logging to investigate PSP timeouts (temporary, revert after 15 minutes)",
+      "author": "oncall-payments"
+    }
+  ],
+  "events": [
+    {
+      "t": -12,
+      "target": "node-7",
+      "type": "Warning",
+      "reason": "NodeHasDiskPressure",
+      "message": "Node node-7 status is now: NodeHasDiskPressure"
+    },
+    {
+      "t": -9,
+      "target": "node-7",
+      "type": "Warning",
+      "reason": "Evicted",
+      "message": "Evicted pod cart-worker-7c4-n7ee from node-7: the node was low on resource: ephemeral-storage"
+    },
+    {
+      "t": -5,
+      "target": "node-7",
+      "type": "Warning",
+      "reason": "Evicted",
+      "message": "Evicted pod notifier-59d-n7ff from node-7: the node was low on resource: ephemeral-storage"
+    },
+    {
+      "t": -2,
+      "target": "node-7",
+      "type": "Warning",
+      "reason": "Evicted",
+      "message": "Evicted pod thumbnailer-8b2-n7gg from node-7: the node was low on resource: ephemeral-storage"
+    },
+    {
+      "t": 3,
+      "target": "node-7",
+      "type": "Normal",
+      "reason": "NodeHasNoDiskPressure",
+      "message": "Node node-7 status is now: NodeHasNoDiskPressure",
+      "after_fix": true
+    }
+  ],
+  "health": [
+    {
+      "service": "node-7",
+      "metric": "disk_used_pct",
+      "op": "<",
+      "threshold": 80,
+      "label": "node-7 disk usage under 80%"
+    },
+    {
+      "service": "payments-gateway",
+      "metric": "log_volume_mb_per_min",
+      "op": "<",
+      "threshold": 20,
+      "label": "payments-gateway log volume back to normal"
+    }
+  ],
+  "fixes": [
+    [
+      {
+        "action": "set_log_level",
+        "target": "payments-gateway",
+        "log_level": "info"
+      },
+      {
+        "action": "prune_logs",
+        "target": "node-7"
+      }
+    ]
+  ]
+}

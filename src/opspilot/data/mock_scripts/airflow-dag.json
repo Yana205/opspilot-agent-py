@@ -1,0 +1,217 @@
+{
+  "triage": {
+    "severity": "SEV3",
+    "category": "data_pipeline",
+    "affected_service": "airflow-worker",
+    "blast_radius": "One DAG (daily_revenue_rollup). Finance dashboards are stale; no customer facing traffic is affected.",
+    "customer_impact": "Internal only: revenue reporting is delayed.",
+    "signals": [
+      "3 consecutive failed runs",
+      "task load_to_warehouse exhausted retries",
+      "upstream tasks are not mentioned as failing"
+    ],
+    "initial_questions": [
+      "What error does load_to_warehouse raise?",
+      "Did anything change on the warehouse side?",
+      "Are other DAGs affected?"
+    ]
+  },
+  "supervisor": [
+    {
+      "next": "investigate",
+      "investigators": [
+        "metrics",
+        "logs"
+      ],
+      "focus": "Read the failing task error from worker logs. Check failure onset in metrics and any change around that time.",
+      "hypothesis": "Unknown. Candidates: warehouse outage, credential or permission problem, bad data.",
+      "confidence": 0.2,
+      "reasoning": "The alert names the failing task but not the error, so logs are the fastest path, with metrics and change history in parallel for timing."
+    },
+    {
+      "next": "remediate",
+      "investigators": [],
+      "focus": "Find the credential rotation runbook and plan a worker restart.",
+      "hypothesis": "The warehouse credential was rotated at 05:25 and airflow-worker pods still hold the old value from pod start.",
+      "confidence": 0.92,
+      "reasoning": "The auth error, the rotation event and the pod age all point at stale credentials in the workers."
+    }
+  ],
+  "metrics_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "airflow-worker",
+              "metric": "task_failures_per_5m",
+              "window_minutes": 90
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "warehouse-proxy",
+              "metric": "auth_failures_per_min",
+              "window_minutes": 90
+            }
+          },
+          {
+            "tool": "list_recent_changes",
+            "args": {
+              "since_minutes": 2880
+            }
+          }
+        ],
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "warehouse-proxy",
+              "metric": "query_latency_ms",
+              "window_minutes": 90
+            }
+          }
+        ]
+      ],
+      "summary": "Task failures on airflow-worker went from 0 to about 6 per 5 minutes starting near 05:28 [M1]. Authentication failures on warehouse-proxy start at the same minute [M2], while warehouse query latency is flat, so the warehouse itself is healthy [M4]. The change that lines up is the scheduled rotation of secret warehouse-credentials (version 14 to 15) at 05:25; the scheduler upgrade was about 21 hours earlier and the last worker deploy 2 days ago [M3]. Hypothesis: the failures are an authentication problem introduced by the rotation."
+    }
+  ],
+  "logs_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "airflow-worker",
+              "level": "ERROR",
+              "limit": 8
+            }
+          },
+          {
+            "tool": "get_k8s_state",
+            "args": {
+              "target": "airflow-worker"
+            }
+          }
+        ],
+        [
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "warehouse-proxy",
+              "query": "etl_writer",
+              "limit": 6
+            }
+          },
+          {
+            "tool": "get_k8s_events",
+            "args": {
+              "since_minutes": 120
+            }
+          }
+        ]
+      ],
+      "summary": "Every failure of load_to_warehouse is AuthenticationFailed for user etl_writer; extract and transform tasks succeed [L1]. warehouse-proxy rejects the login because the credential does not match current secret version 15 [L3]. The airflow-worker pods are 2 days old and started with secret version 14; the deployment injects the secret as env vars read once at pod start [L2]. Cluster events confirm the rotation at 05:25 and that no rollout was triggered for airflow-worker [L4]."
+    }
+  ],
+  "runbook": {
+    "runbook_id": "stale-credentials-after-rotation",
+    "matches": true,
+    "why": "Authentication failures began right after a secret rotation and the consumer reads the secret from env vars at pod start.",
+    "steps": [
+      "Confirm the secret version the failing pods started with against the current version.",
+      "Rolling restart the consuming workload so new pods read the current secret.",
+      "Re-run the failed task and confirm it authenticates."
+    ],
+    "cautions": [
+      "A rolling restart interrupts in-flight tasks; Airflow will retry them."
+    ]
+  },
+  "plan": {
+    "summary": "Rolling restart airflow-worker so the pods pick up warehouse-credentials version 15.",
+    "actions": [
+      {
+        "action": "restart_workload",
+        "target": "airflow-worker",
+        "reason": "Pods hold secret version 14 from pod start; a restart reloads the env vars from version 15."
+      }
+    ],
+    "risk": "low",
+    "expected_effect": "load_to_warehouse authenticates and task failures drop to zero within one retry cycle.",
+    "rollback_plan": "None needed: a restart does not change configuration. If failures continue, escalate to the warehouse owners.",
+    "evidence_ids": [
+      "L1",
+      "L2",
+      "L3",
+      "M3"
+    ]
+  },
+  "reports": [
+    {
+      "title": "daily_revenue_rollup failing: workers held a rotated warehouse credential",
+      "summary": "The load step failed with authentication errors after the warehouse credential was rotated, because airflow-worker pods only read the secret at pod start. A rolling restart fixed it.",
+      "severity": "SEV3",
+      "root_cause": {
+        "statement": "Secret warehouse-credentials was rotated to version 15, but airflow-worker injects it as env vars read once at pod start, so the 2 day old pods kept sending the version 14 password and warehouse-proxy rejected them.",
+        "evidence_ids": [
+          "L1",
+          "L2",
+          "L3",
+          "L4",
+          "M3"
+        ]
+      },
+      "timeline": [
+        {
+          "time": "05:25",
+          "event": "Scheduled rotation moves warehouse-credentials from version 14 to 15. No rollout is triggered for airflow-worker.",
+          "evidence_ids": [
+            "M3",
+            "L4"
+          ]
+        },
+        {
+          "time": "05:28",
+          "event": "Task failures and warehouse authentication failures begin.",
+          "evidence_ids": [
+            "M1",
+            "M2"
+          ]
+        },
+        {
+          "time": "05:29",
+          "event": "load_to_warehouse fails with AuthenticationFailed for etl_writer.",
+          "evidence_ids": [
+            "L1"
+          ]
+        },
+        {
+          "time": "06:20",
+          "event": "Alert fires after 3 failed DAG runs. Rolling restart of airflow-worker approved and executed.",
+          "evidence_ids": [
+            "X1"
+          ]
+        },
+        {
+          "time": "06:32",
+          "event": "No failing tasks in the last 5 minutes.",
+          "evidence_ids": [
+            "V1"
+          ]
+        }
+      ],
+      "actions_taken": [
+        "Rolling restart of airflow-worker after human approval."
+      ],
+      "resolution_status": "resolved",
+      "follow_ups": [
+        "Mount the secret as a file with hot reload, or trigger a rollout from the rotation job.",
+        "Alert on warehouse-proxy authentication failures directly.",
+        "Backfill the three failed daily_revenue_rollup runs."
+      ]
+    }
+  ]
+}

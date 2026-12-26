@@ -1,0 +1,427 @@
+{
+  "id": "crashloop",
+  "title": "CrashLoopBackOff on recommendation-svc",
+  "blurb": "Pods restart in a loop with no recent code deploy. Something else changed.",
+  "category": "Crash",
+  "fired_at": "2026-03-18T14:08:00Z",
+  "alert": {
+    "id": "ALR-20671",
+    "title": "Pods in CrashLoopBackOff: recommendation-svc",
+    "service": "recommendation-svc",
+    "namespace": "discovery",
+    "environment": "prod (synthetic)",
+    "source": "synthetic monitor",
+    "condition": "kube_pod_container_status_waiting_reason{reason=CrashLoopBackOff} > 0 for 10m (2 of 3 pods)",
+    "description": "Two of three recommendation-svc pods are crash looping. Product pages fall back to non-personalised results.",
+    "labels": {
+      "team": "discovery",
+      "tier": "2",
+      "region": "eu-west-1"
+    }
+  },
+  "services": [
+    {
+      "name": "recommendation-svc",
+      "kind": "deployment",
+      "namespace": "discovery",
+      "description": "Serves product recommendations. Loads the current embeddings index into memory at startup.",
+      "depends_on": [
+        "reco-index",
+        "feature-store"
+      ],
+      "metrics": {
+        "memory_working_set_mb": {
+          "unit": "MiB",
+          "baseline": 640,
+          "noise": 0.02,
+          "incident": {
+            "start": -24,
+            "ramp": 3,
+            "to": 1012
+          },
+          "recovered_to_dynamic": true
+        },
+        "container_restarts_total": {
+          "unit": "restarts",
+          "baseline": 0,
+          "noise": 0,
+          "incident": {
+            "start": -24,
+            "ramp": 24,
+            "to": 13
+          },
+          "integer": true,
+          "recovered_to": 13
+        },
+        "available_replicas": {
+          "unit": "pods",
+          "baseline": 3,
+          "noise": 0,
+          "incident": {
+            "start": -23,
+            "ramp": 2,
+            "to": 1
+          },
+          "integer": true
+        },
+        "request_success_rate_pct": {
+          "unit": "%",
+          "baseline": 99.9,
+          "noise": 0.0005,
+          "incident": {
+            "start": -23,
+            "ramp": 4,
+            "to": 71
+          }
+        },
+        "cpu_utilization_pct": {
+          "unit": "%",
+          "baseline": 31,
+          "noise": 0.06
+        }
+      }
+    },
+    {
+      "name": "reco-index",
+      "kind": "job",
+      "namespace": "ml",
+      "description": "Pointer to the current embeddings index artifact, published by the ml-pipeline batch job.",
+      "depends_on": [],
+      "metrics": {
+        "index_size_gib": {
+          "unit": "GiB",
+          "baseline": 0.6,
+          "noise": 0,
+          "incident": {
+            "start": -26,
+            "ramp": 0.01,
+            "to": 1.9
+          },
+          "recovers_when": {
+            "action": "rollback_deploy",
+            "target": "reco-index"
+          }
+        }
+      }
+    },
+    {
+      "name": "feature-store",
+      "kind": "deployment",
+      "namespace": "ml",
+      "description": "Online feature lookups for recommendation-svc.",
+      "depends_on": [],
+      "metrics": {
+        "p99_latency_ms": {
+          "unit": "ms",
+          "baseline": 165,
+          "noise": 0.08
+        },
+        "error_rate_pct": {
+          "unit": "%",
+          "baseline": 0.1,
+          "noise": 0.2
+        }
+      }
+    }
+  ],
+  "logs": [
+    {
+      "t": -4320,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "started recommendation-svc v1.18.0"
+    },
+    {
+      "t": -4319,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "loading embeddings index v6 from s3://ml-artifacts/reco/index-v6 (size 0.6 GiB)"
+    },
+    {
+      "t": -4318,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "index v6 loaded in 8.2s, serving"
+    },
+    {
+      "t": -117.53,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -99.47,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -89.49,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -69.91,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -47.86,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -37.25,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -18.74,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -1.92,
+      "service": "recommendation-svc",
+      "level": "WARN",
+      "message": "feature store latency 180ms above 150ms budget, using cached features"
+    },
+    {
+      "t": -24.71,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "started recommendation-svc v1.18.0"
+    },
+    {
+      "t": -20.73,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "loading embeddings index v7 from s3://ml-artifacts/reco/index-v7 (size 1.9 GiB)"
+    },
+    {
+      "t": -15.89,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "started recommendation-svc v1.18.0"
+    },
+    {
+      "t": -13.14,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "loading embeddings index v7 from s3://ml-artifacts/reco/index-v7 (size 1.9 GiB)"
+    },
+    {
+      "t": -6.81,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "started recommendation-svc v1.18.0"
+    },
+    {
+      "t": -2.93,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "loading embeddings index v7 from s3://ml-artifacts/reco/index-v7 (size 1.9 GiB)"
+    },
+    {
+      "t": 0.87,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "started recommendation-svc v1.18.0"
+    },
+    {
+      "t": -21.68,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "readiness probe failed: index not loaded"
+    },
+    {
+      "t": -18.25,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "container terminated before index load completed (signal: killed)"
+    },
+    {
+      "t": -15.17,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "readiness probe failed: index not loaded"
+    },
+    {
+      "t": -9.39,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "container terminated before index load completed (signal: killed)"
+    },
+    {
+      "t": -6.97,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "readiness probe failed: index not loaded"
+    },
+    {
+      "t": -3.07,
+      "service": "recommendation-svc",
+      "level": "ERROR",
+      "message": "container terminated before index load completed (signal: killed)"
+    },
+    {
+      "t": -25,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "index pointer changed: reco/index-current now v7, pods will load it on next start"
+    },
+    {
+      "t": -115.69,
+      "service": "feature-store",
+      "level": "INFO",
+      "message": "compaction finished in 3.1s"
+    },
+    {
+      "t": -93.37,
+      "service": "feature-store",
+      "level": "INFO",
+      "message": "compaction finished in 3.1s"
+    },
+    {
+      "t": -73.96,
+      "service": "feature-store",
+      "level": "INFO",
+      "message": "compaction finished in 3.1s"
+    },
+    {
+      "t": -44.61,
+      "service": "feature-store",
+      "level": "INFO",
+      "message": "compaction finished in 3.1s"
+    },
+    {
+      "t": -26.79,
+      "service": "feature-store",
+      "level": "INFO",
+      "message": "compaction finished in 3.1s"
+    },
+    {
+      "t": 3,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "index loaded, serving",
+      "after_fix": true
+    },
+    {
+      "t": 4,
+      "service": "recommendation-svc",
+      "level": "INFO",
+      "message": "readiness probe passed on 3/3 pods",
+      "after_fix": true
+    }
+  ],
+  "changes": [
+    {
+      "t": -4320,
+      "service": "recommendation-svc",
+      "kind": "deploy",
+      "version": "v1.18.0",
+      "previous_version": "v1.17.4",
+      "description": "Add category diversity re-ranker",
+      "author": "ci"
+    },
+    {
+      "t": -1500,
+      "service": "feature-store",
+      "kind": "config",
+      "description": "Raise compaction interval to 30m",
+      "author": "ml-platform"
+    },
+    {
+      "t": -26,
+      "service": "reco-index",
+      "kind": "artifact",
+      "version": "v7",
+      "previous_version": "v6",
+      "description": "ml-pipeline published embeddings index v7 (1.9 GiB, was 0.6 GiB) and moved pointer reco/index-current to v7",
+      "author": "job/ml-pipeline"
+    }
+  ],
+  "events": [
+    {
+      "t": -24,
+      "target": "recommendation-svc",
+      "type": "Normal",
+      "reason": "Killing",
+      "message": "Pod recommendation-svc-7d9c-f4hx rescheduled after node maintenance drain"
+    },
+    {
+      "t": -23,
+      "target": "recommendation-svc",
+      "type": "Warning",
+      "reason": "OOMKilling",
+      "message": "Memory cgroup out of memory: container recommendation-svc exceeded its memory limit (1Gi)"
+    },
+    {
+      "t": -21,
+      "target": "recommendation-svc",
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "Back-off restarting failed container recommendation-svc in pod recommendation-svc-7d9c-f4hx"
+    },
+    {
+      "t": -9,
+      "target": "recommendation-svc",
+      "type": "Warning",
+      "reason": "OOMKilling",
+      "message": "Memory cgroup out of memory: container recommendation-svc exceeded its memory limit (1Gi)"
+    },
+    {
+      "t": -6,
+      "target": "recommendation-svc",
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "Back-off restarting failed container recommendation-svc in pod recommendation-svc-7d9c-l2bn"
+    },
+    {
+      "t": 3,
+      "target": "recommendation-svc",
+      "type": "Normal",
+      "reason": "Started",
+      "message": "All 3 pods of recommendation-svc are Ready",
+      "after_fix": true
+    }
+  ],
+  "health": [
+    {
+      "service": "recommendation-svc",
+      "metric": "available_replicas",
+      "op": ">",
+      "threshold": 2,
+      "label": "All 3 replicas available"
+    },
+    {
+      "service": "recommendation-svc",
+      "metric": "request_success_rate_pct",
+      "op": ">",
+      "threshold": 99,
+      "label": "Request success rate above 99%"
+    }
+  ],
+  "fixes": [
+    [
+      {
+        "action": "set_memory_limit",
+        "target": "recommendation-svc",
+        "memory_limit": "2560Mi"
+      }
+    ],
+    [
+      {
+        "action": "rollback_deploy",
+        "target": "reco-index",
+        "to_version": "v6"
+      }
+    ]
+  ]
+}

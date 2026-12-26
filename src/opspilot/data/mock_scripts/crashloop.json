@@ -1,0 +1,237 @@
+{
+  "triage": {
+    "severity": "SEV2",
+    "category": "crash",
+    "affected_service": "recommendation-svc",
+    "blast_radius": "2 of 3 pods are down. Product pages fall back to non-personalised results; one healthy pod carries all traffic.",
+    "customer_impact": "Degraded: recommendations are generic or missing. Checkout is not affected.",
+    "signals": [
+      "CrashLoopBackOff on 2 of 3 pods",
+      "firing for 10 minutes",
+      "fallback path is active"
+    ],
+    "initial_questions": [
+      "Why does the container exit?",
+      "Was there a recent deploy or config change?",
+      "Why is one pod still healthy?"
+    ]
+  },
+  "supervisor": [
+    {
+      "next": "investigate",
+      "investigators": [
+        "metrics",
+        "logs"
+      ],
+      "focus": "Find the container exit reason from pod state and events. Check memory and restart metrics for onset.",
+      "hypothesis": "Unknown. Candidates: bad deploy, missing config, resource limit.",
+      "confidence": 0.2,
+      "reasoning": "A crash loop needs the exit reason first, which lives in pod state and logs. Metrics give the onset time."
+    },
+    {
+      "next": "investigate",
+      "investigators": [
+        "metrics"
+      ],
+      "focus": "Pods are OOMKilled while loading index v7. Find what changed about the index and when: check recent changes and the reco-index size metric.",
+      "hypothesis": "Containers are OOMKilled at startup while loading a larger embeddings index.",
+      "confidence": 0.6,
+      "reasoning": "The exit reason is known but not why memory use changed with no service deploy. One more targeted look at change history closes the gap."
+    },
+    {
+      "next": "remediate",
+      "investigators": [],
+      "focus": "Find the OOM runbook and plan a memory limit increase.",
+      "hypothesis": "Index v7 (1.9 GiB) no longer fits in the 1Gi container limit, so restarted pods are OOMKilled during index load.",
+      "confidence": 0.93,
+      "reasoning": "The index publish at 13:42 lines up with onset and its size explains the OOM kills. The healthy pod still serves v6 because it has not restarted."
+    }
+  ],
+  "metrics_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "recommendation-svc",
+              "metric": "memory_working_set_mb",
+              "window_minutes": 60
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "recommendation-svc",
+              "metric": "container_restarts_total",
+              "window_minutes": 60
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "recommendation-svc",
+              "metric": "available_replicas",
+              "window_minutes": 60
+            }
+          }
+        ]
+      ],
+      "summary": "Memory working set on recommendation-svc jumped from about 640 MiB to about 1010 MiB at 13:44 and sits just under the 1Gi limit [M1]. Restarts climb steadily from the same minute [M2] and available replicas fell from 3 to 1 [M3]. The pattern is consistent with containers hitting a memory ceiling, but metrics alone do not show what changed."
+    },
+    {
+      "turns": [
+        [
+          {
+            "tool": "list_recent_changes",
+            "args": {
+              "since_minutes": 4500
+            }
+          },
+          {
+            "tool": "query_metrics",
+            "args": {
+              "service": "reco-index",
+              "metric": "index_size_gib",
+              "window_minutes": 60
+            }
+          }
+        ]
+      ],
+      "summary": "The only change near onset is the ml-pipeline publishing embeddings index v7 and moving the reco/index-current pointer at 13:42 [M4]. The index grew from 0.6 GiB to 1.9 GiB at that moment [M5]. The recommendation-svc deploy v1.18.0 was 3 days ago and the feature-store config change about a day ago; neither lines up [M4]. A 1.9 GiB index cannot fit in a 1Gi container."
+    }
+  ],
+  "logs_investigator": [
+    {
+      "turns": [
+        [
+          {
+            "tool": "get_k8s_state",
+            "args": {
+              "target": "recommendation-svc"
+            }
+          },
+          {
+            "tool": "get_k8s_events",
+            "args": {
+              "target": "recommendation-svc"
+            }
+          }
+        ],
+        [
+          {
+            "tool": "search_logs",
+            "args": {
+              "service": "recommendation-svc",
+              "query": "index",
+              "limit": 12
+            }
+          }
+        ]
+      ],
+      "summary": "Two pods are in CrashLoopBackOff with last state OOMKilled (exit code 137); the container memory limit is 1Gi [L1]. Events show repeated OOM kills against that limit [L2]. Each restart logs loading embeddings index v7 (1.9 GiB) and is killed before the load completes; the previous index v6 was 0.6 GiB [L3]. The one healthy pod is 3 days old and still serves v6 because it has not restarted [L1]."
+    }
+  ],
+  "runbook": {
+    "runbook_id": "crashloop-oomkilled",
+    "matches": true,
+    "why": "Pods are in CrashLoopBackOff with last state OOMKilled and a known reason for higher memory use.",
+    "steps": [
+      "Confirm last state OOMKilled and the container memory limit.",
+      "Identify what raised memory use (here the larger index).",
+      "Raise the memory limit above the new working set with headroom, or roll back the artifact.",
+      "Confirm all replicas become Ready."
+    ],
+    "cautions": [
+      "Check node allocatable memory before raising limits.",
+      "Do not delete the one healthy pod: it is serving all traffic."
+    ]
+  },
+  "plan": {
+    "summary": "Raise the recommendation-svc memory limit from 1Gi to 3Gi so index v7 fits with headroom.",
+    "actions": [
+      {
+        "action": "set_memory_limit",
+        "target": "recommendation-svc",
+        "memory_limit": "3Gi",
+        "reason": "Index v7 is 1.9 GiB plus about 0.4 GiB of process baseline. 3Gi leaves headroom."
+      }
+    ],
+    "risk": "medium",
+    "expected_effect": "New pods finish loading index v7 and become Ready; available replicas return to 3.",
+    "rollback_plan": "Roll the reco-index pointer back to v6 and restore the 1Gi limit.",
+    "evidence_ids": [
+      "L1",
+      "L3",
+      "M4",
+      "M5"
+    ]
+  },
+  "reports": [
+    {
+      "title": "recommendation-svc crash loop: index v7 does not fit in the 1Gi memory limit",
+      "summary": "A new 1.9 GiB embeddings index was published and restarted pods were OOMKilled while loading it into a 1Gi container. Raising the limit to 3Gi brought all replicas back.",
+      "severity": "SEV2",
+      "root_cause": {
+        "statement": "ml-pipeline published embeddings index v7 at 1.9 GiB (v6 was 0.6 GiB). recommendation-svc loads the index into memory at startup and its container memory limit was 1Gi, so each restarted pod was OOMKilled before becoming ready.",
+        "evidence_ids": [
+          "M4",
+          "M5",
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      "timeline": [
+        {
+          "time": "13:42",
+          "event": "ml-pipeline publishes index v7 (1.9 GiB) and moves the reco/index-current pointer.",
+          "evidence_ids": [
+            "M4",
+            "M5"
+          ]
+        },
+        {
+          "time": "13:44",
+          "event": "A rescheduled pod loads v7, hits the 1Gi limit and is OOMKilled. Restarts begin.",
+          "evidence_ids": [
+            "M1",
+            "M2",
+            "L2"
+          ]
+        },
+        {
+          "time": "13:47",
+          "event": "Available replicas drop to 1; the remaining pod still serves index v6.",
+          "evidence_ids": [
+            "M3",
+            "L1"
+          ]
+        },
+        {
+          "time": "14:08",
+          "event": "Alert fires. Memory limit increase to 3Gi approved and executed.",
+          "evidence_ids": [
+            "X1"
+          ]
+        },
+        {
+          "time": "14:20",
+          "event": "All 3 replicas available and success rate above 99%.",
+          "evidence_ids": [
+            "V1"
+          ]
+        }
+      ],
+      "actions_taken": [
+        "Raised the recommendation-svc memory limit from 1Gi to 3Gi after human approval."
+      ],
+      "resolution_status": "resolved",
+      "follow_ups": [
+        "Add an index size check to ml-pipeline that compares against consumer memory limits before moving the pointer.",
+        "Load the index with memory mapping instead of fully in RAM.",
+        "Alert on OOMKilled events, not only on CrashLoopBackOff."
+      ]
+    }
+  ]
+}
